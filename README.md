@@ -1,6 +1,6 @@
-# ICloud Email Checker API | Bubble Lookup
+# iCloud Email Checker API | Bubble Lookup
 
-Check Apple ID association for a list of email addresses. This is the official Bubble Lookup example repository for asynchronous bulk file tasks, with runnable clients in seven languages.
+Detect whether an email is associated with an Apple ID. This is the official Bubble Lookup example repository for synchronous single and multi checks (up to 100 identifiers per request) and asynchronous bulk file tasks, with runnable clients in seven languages.
 
 - **API documentation:** https://bubblelookup.com/api-docs
 - **API base URL:** `https://api.bubblelookup.com`
@@ -8,11 +8,106 @@ Check Apple ID association for a list of email addresses. This is the official B
 - **Get an API key:** https://bubblelookup.com/register?utm_source=github&utm_medium=referral&utm_campaign=bubblelookup_icloud-email-checker-api
 - **Pricing:** https://bubblelookup.com/pricing
 
+Here, `registered: true` means the email address is associated with an Apple ID. For a synchronous list, check `exists` first. If it is false, the result is unknown. Keep that separate from `registered: false`.
+
 ## Products in this repository
 
 | Product | Code | How it runs | Input | Product page |
 |---|---|---|---|---|
-| iCloud Bulk Email Checker | `apple_email_batch` | Bulk file task | email address | https://bubblelookup.com/products/apple_email_batch |
+| iCloud Email Checker | `apple_email` | Synchronous (single or multi) | email address | https://bubblelookup.com/products/apple_email |
+| iCloud Bulk Email Checker | `apple_email_batch` | Bulk file task | email address | https://bubblelookup.com/products/apple_email |
+
+## iCloud Email Checker (`apple_email`)
+
+Detect whether an email is associated with an Apple ID.
+
+### Single check — `POST /api/v1/check`
+
+```bash
+curl -X POST "https://api.bubblelookup.com/api/v1/check" \
+  -H "X-API-Key: sk_your_api_key" \
+  -H "Content-Type: application/json" \
+  -d '{ "service_type": "apple_email", "identifier": "alex@example.com" }'
+```
+
+**Registered**
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": {
+    "service_type": "apple_email",
+    "identifier": "alex@example.com",
+    "registered": true
+  }
+}
+```
+
+**Not registered**
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": {
+    "service_type": "apple_email",
+    "identifier": "no.such.user@example.com",
+    "registered": false
+  }
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `registered` | boolean | Whether the email address is associated with an Apple ID. |
+
+### Multi check — `POST /api/v1/batch-check`
+
+Send 1–100 identifiers with one `service_type`. Results keep the input order and each item is billed on its own.
+
+```bash
+curl -X POST "https://api.bubblelookup.com/api/v1/batch-check" \
+  -H "X-API-Key: sk_your_api_key" \
+  -H "Content-Type: application/json" \
+  -d '{ "service_type": "apple_email", "identifiers": ["alex@example.com", "no.such.user@example.com", "not-an-email"] }'
+```
+
+```json
+{
+  "code": 0,
+  "msg": "ok",
+  "data": {
+    "service_type": "apple_email",
+    "total": 3,
+    "succeeded": 2,
+    "failed": 1,
+    "results": [
+      {
+        "identifier": "alex@example.com",
+        "exists": true,
+        "registered": true
+      },
+      {
+        "identifier": "no.such.user@example.com",
+        "exists": true,
+        "registered": false
+      },
+      {
+        "identifier": "not-an-email",
+        "exists": false
+      }
+    ]
+  }
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `exists` | boolean | Whether this identifier produced a result. false means the format was invalid, the result was undetermined, or the check failed; when false, none of the fields below are present. |
+| `registered` | boolean | Whether the email address is associated with an Apple ID. Present only when `exists` is true. |
+
+`exists: false` means the item has no result (invalid format, undetermined or failed). Never read it as a negative answer.
 
 ## iCloud Bulk Email Checker (`apple_email_batch`)
 
@@ -94,6 +189,9 @@ curl "https://api.bubblelookup.com/api/v1/bulk-tasks/TASK_ID" \
 
 ## Limits, timeouts and errors
 
+- **5 requests in flight per user.** Single and multi checks share this limit; a multi request counts as one request. Only one multi check per account runs at a time.
+- **Timeouts:** 60 seconds for a single check, 300 seconds for a multi check. A timed-out multi check fails as a whole and is refunded in full.
+- Undetermined results return HTTP `422` with code `42200` and are not charged.
 - **Bulk files:** `.txt` or `.csv`, one identifier per line, up to 20 MB. An optional `Idempotency-Key` header (up to 128 characters) returns the original task when a submit is replayed.
 - Unused reserved balance is refunded when a task settles.
 - `GET /api/v1/balance` returns the balance in USD micros (`data.balance_micros`, 1,000,000 = USD 1).
@@ -116,7 +214,9 @@ Do not blindly repeat a request after an uncertain client-side timeout; check yo
 
 ## Runnable examples in seven languages
 
-Every client reads the key from `BUBBLELOOKUP_API_KEY` and supports `MODE` = `bulk`.
+The default remains `MODE=bulk`. Set `MODE=single` for one identifier or `MODE=batch` for a synchronous list. Leave `SERVICE_TYPE` unset to select the matching product automatically.
+
+Every client reads the key from `BUBBLELOOKUP_API_KEY` and supports `MODE` = `single`, `batch`, `bulk`.
 
 | Language | Folder | Run |
 |---|---|---|
@@ -131,6 +231,10 @@ Every client reads the key from `BUBBLELOOKUP_API_KEY` and supports `MODE` = `bu
 `examples/emails.txt` contains reserved example identifiers that only show the file format. Use your own authorized list.
 
 ## Frequently asked questions
+
+### Does `exists: false` mean the account does not exist?
+
+No. In a multi check it means that item produced no result. Only a determined answer such as `registered: false` is a negative.
 
 ### What does the minimum billable count mean?
 
@@ -152,4 +256,4 @@ Process only identifiers you are authorized to check and follow applicable priva
 
 ---
 
-*Last reviewed: 2026-11-30 · Maintained by Bubble Lookup.*
+*Last reviewed: 2026-12-14 · Maintained by Bubble Lookup.*
